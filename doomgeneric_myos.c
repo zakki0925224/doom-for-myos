@@ -12,6 +12,7 @@ static char before_input_key = '\0';
 static char input_key;
 
 #define KEYQUEUE_SIZE 16
+#define TIMER_TICK_MS 10
 
 static unsigned short s_keyQueue[KEYQUEUE_SIZE];
 static unsigned int s_KeyQueueWriteIndex = 0;
@@ -97,11 +98,12 @@ void DG_DrawFrame() {
 }
 
 void DG_SleepMs(uint32_t ms) {
-    uint32_t start = DG_GetTicksMs();
-    for (;;) {
-        if (DG_GetTicksMs() - start >= ms)
-            break;
+    if (ms < TIMER_TICK_MS) {
+        sys_yield();
+        return;
     }
+
+    sys_sleep(ms);
 }
 
 uint32_t DG_GetTicksMs() {
