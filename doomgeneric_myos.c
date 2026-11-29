@@ -8,8 +8,7 @@
 
 static uint32_t init_ticks_ms = 0;
 static component_descriptor* cdesc = NULL;
-static char before_input_key = '\0';
-static char input_key;
+static unsigned char pressed_keys[256];  // key code -> doom key sent on press
 
 #define KEYQUEUE_SIZE 16
 #define TIMER_TICK_MS 10
@@ -45,8 +44,71 @@ static unsigned char convertToDoomKey(char key) {
     }
 }
 
-static void addKeyToQueue(int pressed, char key) {
-    unsigned short keyData = (pressed << 8) | convertToDoomKey(key);
+static unsigned char keyEventToDoomKey(const key_event* key) {
+    switch (key->code) {
+        case KEY_CODE_ESC:
+            return KEY_ESCAPE;
+        case KEY_CODE_ENTER:
+            return KEY_ENTER;
+        case KEY_CODE_TAB:
+            return KEY_TAB;
+        case KEY_CODE_BACKSPACE:
+            return KEY_BACKSPACE;
+        case KEY_CODE_SPACE:
+            return KEY_USE;
+        case KEY_CODE_CURSOR_UP:
+            return KEY_UPARROW;
+        case KEY_CODE_CURSOR_DOWN:
+            return KEY_DOWNARROW;
+        case KEY_CODE_CURSOR_LEFT:
+            return KEY_LEFTARROW;
+        case KEY_CODE_CURSOR_RIGHT:
+            return KEY_RIGHTARROW;
+        case KEY_CODE_LCTRL:
+        case KEY_CODE_RCTRL:
+            return KEY_FIRE;
+        case KEY_CODE_LSHIFT:
+        case KEY_CODE_RSHIFT:
+            return KEY_RSHIFT;
+        case KEY_CODE_LALT:
+        case KEY_CODE_RALT:
+            return KEY_LALT;
+        case KEY_CODE_F1:
+            return KEY_F1;
+        case KEY_CODE_F2:
+            return KEY_F2;
+        case KEY_CODE_F3:
+            return KEY_F3;
+        case KEY_CODE_F4:
+            return KEY_F4;
+        case KEY_CODE_F5:
+            return KEY_F5;
+        case KEY_CODE_F6:
+            return KEY_F6;
+        case KEY_CODE_F7:
+            return KEY_F7;
+        case KEY_CODE_F8:
+            return KEY_F8;
+        case KEY_CODE_F9:
+            return KEY_F9;
+        case KEY_CODE_F10:
+            return KEY_F10;
+        case KEY_CODE_F11:
+            return KEY_F11;
+        case KEY_CODE_F12:
+            return KEY_F12;
+        default:
+            break;
+    }
+
+    if (key->c > 0 && key->c < 0x80) {
+        return convertToDoomKey((char)key->c);
+    }
+    return 0;
+}
+
+static void addKeyToQueue(int pressed, unsigned char doomKey) {
+    unsigned short keyData = (pressed << 8) | doomKey;
 
     s_keyQueue[s_KeyQueueWriteIndex] = keyData;
     s_KeyQueueWriteIndex++;
@@ -70,31 +132,36 @@ void DG_Init() {
     }
 }
 
-void DG_DrawFrame() {
-    f_stat stat;
-    if (sys_stat(0, &stat) == -1)  // 0 is stdin
-        return;
+static void handleKey(const key_event* key) {
+    unsigned char code = key->code & 0xff;
 
-    if (stat.size == 0)
-        return;
-
-    char input_key = getchar();
-    if (input_key == EOF)
-        return;
-
-    if (input_key == '\0')
-        return;
-
-    if (input_key == 0x03) {
-        printf("Interrupt.\n");
-        exit(0);
+    if (key->pressed) {
+        unsigned char doomKey = keyEventToDoomKey(key);
+        if (doomKey == 0) {
+            return;
+        }
+        pressed_keys[code] = doomKey;
+        addKeyToQueue(1, doomKey);
+    } else if (pressed_keys[code] != 0) {
+        addKeyToQueue(0, pressed_keys[code]);
+        pressed_keys[code] = 0;
     }
+}
 
-    if (input_key != before_input_key && before_input_key != '\0')
-        addKeyToQueue(0, before_input_key);
-
-    addKeyToQueue(1, input_key);
-    before_input_key = input_key;
+void DG_DrawFrame() {
+    wm_event event;
+    while (get_window_event(&event) == 1) {
+        switch (event.type) {
+            case WM_EVENT_CLOSE:
+                exit(0);
+                break;
+            case WM_EVENT_KEY:
+                handleKey(&event.key);
+                break;
+            default:
+                break;
+        }
+    }
 }
 
 void DG_SleepMs(uint32_t ms) {
