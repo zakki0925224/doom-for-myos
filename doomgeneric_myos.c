@@ -165,12 +165,7 @@ void DG_DrawFrame() {
 }
 
 void DG_SleepMs(uint32_t ms) {
-    if (ms < TIMER_TICK_MS) {
-        sys_yield();
-        return;
-    }
-
-    sys_sleep(ms);
+    sys_sleep(ms < TIMER_TICK_MS ? 0 : ms);
 }
 
 uint32_t DG_GetTicksMs() {
